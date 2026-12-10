@@ -137,9 +137,12 @@ export default function App() {
     });
 
     const unsubOrders = onSnapshot(
-      query(collection(db, 'subOrders'), where('shopId', '==', shopId), orderBy('createdAt', 'desc'), limit(35)),
+      query(collection(db, 'subOrders'), where('shopId', '==', shopId)),
       (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SubOrder, 'id'>) }));
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<SubOrder, 'id'>) }))
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+          .slice(0, 50);
         setSubOrders(list);
 
         for (const o of list) {
@@ -150,12 +153,20 @@ export default function App() {
             break;
           }
         }
-      }
+      },
+      (err) => console.warn('Shop subOrders listener error:', err)
     );
 
     const unsubLedger = onSnapshot(
-      query(collection(db, 'shopLedger'), where('shopId', '==', shopId), orderBy('createdAt', 'desc'), limit(30)),
-      (snap) => setLedger(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ShopLedgerEntry, 'id'>) })))
+      query(collection(db, 'shopLedger'), where('shopId', '==', shopId)),
+      (snap) =>
+        setLedger(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ShopLedgerEntry, 'id'>) }))
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+            .slice(0, 40)
+        ),
+      (err) => console.warn('Shop ledger listener error:', err)
     );
 
     return () => {
