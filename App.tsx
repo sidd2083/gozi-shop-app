@@ -51,6 +51,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<TabKey[]>([]);
 
   const [subOrders, setSubOrders] = useState<SubOrder[]>([]);
+  const [orderFilter, setOrderFilter] = useState<'new' | 'preparing' | 'ready' | 'completed'>('new');
   const [ledger, setLedger] = useState<ShopLedgerEntry[]>([]);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -198,11 +199,22 @@ export default function App() {
     );
   }
 
-  const pendingOrders = subOrders.filter((o) => o.status === 'PENDING_ACCEPTANCE');
-  const activeOrders = subOrders.filter((o) =>
-    ['ACCEPTED', 'PREPARING', 'PACKED', 'ASSIGNED_TO_RIDER'].includes(o.status)
+  const newOrders = subOrders.filter((o) => o.status === 'PENDING_ACCEPTANCE');
+  const preparingOrders = subOrders.filter((o) =>
+    ['ACCEPTED', 'PREPARING'].includes(o.status)
+  );
+  const readyOrders = subOrders.filter((o) =>
+    ['PACKED', 'ASSIGNED_TO_RIDER', 'PICKED_UP'].includes(o.status)
   );
   const completedOrders = subOrders.filter((o) => o.status === 'DELIVERED');
+  const displayedOrders =
+    orderFilter === 'new'
+      ? newOrders
+      : orderFilter === 'preparing'
+        ? preparingOrders
+        : orderFilter === 'ready'
+          ? readyOrders
+          : completedOrders;
   const stockEntries = Object.entries(shop.shopStock || {});
 
   return (
@@ -215,7 +227,7 @@ export default function App() {
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>{shop.name}</Text>
             <Text style={styles.headerSub}>
-              {shop.isAcceptingOrders ? 'Accepting Orders' : 'Paused'} • {pendingOrders.length} New
+              {shop.isAcceptingOrders ? 'Accepting Orders' : 'Paused'} • {newOrders.length} New
             </Text>
           </View>
           <Switch
@@ -228,17 +240,50 @@ export default function App() {
         <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
           {activeTab === 'orders' && (
             <>
-              {pendingOrders.length === 0 && activeOrders.length === 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {(
+                    [
+                      { key: 'new', label: `New Orders (${newOrders.length})` },
+                      { key: 'preparing', label: `Preparing (${preparingOrders.length})` },
+                      { key: 'ready', label: `Ready for Pickup (${readyOrders.length})` },
+                      { key: 'completed', label: `Completed (${completedOrders.length})` },
+                    ] as const
+                  ).map((pill) => {
+                    const active = orderFilter === pill.key;
+                    return (
+                      <TouchableOpacity
+                        key={pill.key}
+                        onPress={() => setOrderFilter(pill.key)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 999,
+                          backgroundColor: active ? '#0F766E' : '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: active ? '#0F766E' : '#E2E8F0',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : '#334155' }}>
+                          {pill.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+
+              {displayedOrders.length === 0 ? (
                 <View style={styles.emptyCard}>
                   <PackageCheck size={36} color="#0F766E" />
-                  <Text style={styles.emptyTitle}>No Pending Orders</Text>
+                  <Text style={styles.emptyTitle}>No Orders in This Section</Text>
                   <Text style={styles.emptySub}>
-                    Keep notifications allowed—you will hear a loud alert whenever a new order arrives.
+                    Keep notifications allowed—you will hear a loud alert whenever Admin dispatches a new order.
                   </Text>
                 </View>
               ) : null}
 
-              {[...pendingOrders, ...activeOrders].map((o) => (
+              {displayedOrders.map((o) => (
                 <View
                   key={o.id}
                   style={[styles.orderCard, o.status === 'PENDING_ACCEPTANCE' && styles.orderCardUrgent]}
@@ -426,7 +471,7 @@ export default function App() {
         <View style={styles.tabBar}>
           {(
             [
-              { key: 'orders', label: 'Orders', Icon: ShoppingBag, badge: pendingOrders.length },
+              { key: 'orders', label: 'Orders', Icon: ShoppingBag, badge: newOrders.length },
               { key: 'inventory', label: 'Stock', Icon: Boxes },
               { key: 'earnings', label: 'Earnings', Icon: Wallet },
               { key: 'account', label: 'Shop', Icon: Store },
