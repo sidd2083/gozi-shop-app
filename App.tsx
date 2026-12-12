@@ -51,7 +51,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<TabKey[]>([]);
 
   const [subOrders, setSubOrders] = useState<SubOrder[]>([]);
-  const [orderFilter, setOrderFilter] = useState<'new' | 'preparing' | 'ready' | 'completed'>('new');
+  const [orderFilter, setOrderFilter] = useState<'new' | 'ready' | 'completed'>('new');
   const [ledger, setLedger] = useState<ShopLedgerEntry[]>([]);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -200,21 +200,16 @@ export default function App() {
   }
 
   const newOrders = subOrders.filter((o) => o.status === 'PENDING_ACCEPTANCE');
-  const preparingOrders = subOrders.filter((o) =>
-    ['ACCEPTED', 'PREPARING'].includes(o.status)
-  );
   const readyOrders = subOrders.filter((o) =>
-    ['PACKED', 'ASSIGNED_TO_RIDER', 'PICKED_UP'].includes(o.status)
+    ['ACCEPTED', 'PREPARING', 'PACKED', 'ASSIGNED_TO_RIDER'].includes(o.status)
   );
-  const completedOrders = subOrders.filter((o) => o.status === 'DELIVERED');
+  const completedOrders = subOrders.filter((o) => ['PICKED_UP', 'DELIVERED'].includes(o.status));
   const displayedOrders =
     orderFilter === 'new'
       ? newOrders
-      : orderFilter === 'preparing'
-        ? preparingOrders
-        : orderFilter === 'ready'
-          ? readyOrders
-          : completedOrders;
+      : orderFilter === 'ready'
+        ? readyOrders
+        : completedOrders;
   const stockEntries = Object.entries(shop.shopStock || {});
 
   return (
@@ -245,9 +240,8 @@ export default function App() {
                   {(
                     [
                       { key: 'new', label: `New Orders (${newOrders.length})` },
-                      { key: 'preparing', label: `Preparing (${preparingOrders.length})` },
                       { key: 'ready', label: `Ready for Pickup (${readyOrders.length})` },
-                      { key: 'completed', label: `Completed (${completedOrders.length})` },
+                      { key: 'completed', label: `Verified / Completed (${completedOrders.length})` },
                     ] as const
                   ).map((pill) => {
                     const active = orderFilter === pill.key;
@@ -340,37 +334,11 @@ export default function App() {
                     </View>
                   )}
 
-                  {o.status === 'ACCEPTED' && (
-                    <TouchableOpacity
-                      style={styles.primaryAction}
-                      disabled={busyId === o.id}
-                      onPress={() => {
-                        setBusyId(o.id);
-                        updateSubOrderPrepTx(o.id, 'PREPARING').finally(() => setBusyId(null));
-                      }}
-                    >
-                      <Text style={styles.primaryActionText}>Start Preparing</Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {o.status === 'PREPARING' && (
-                    <TouchableOpacity
-                      style={[styles.primaryAction, { backgroundColor: '#7C3AED' }]}
-                      disabled={busyId === o.id}
-                      onPress={() => {
-                        setBusyId(o.id);
-                        updateSubOrderPrepTx(o.id, 'PACKED').finally(() => setBusyId(null));
-                      }}
-                    >
-                      <Text style={styles.primaryActionText}>Mark Packed & Ready</Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {(o.status === 'PACKED' || o.status === 'ASSIGNED_TO_RIDER') && (
+                  {['ACCEPTED', 'PREPARING', 'PACKED', 'ASSIGNED_TO_RIDER'].includes(o.status) && (
                     <View style={styles.otpRow}>
                       <TextInput
                         style={styles.otpInput}
-                        placeholder="Rider Pickup OTP"
+                        placeholder="6-Digit Rider Pickup OTP"
                         keyboardType="number-pad"
                         maxLength={6}
                         value={otpInputs[o.id] || ''}
@@ -383,7 +351,7 @@ export default function App() {
                           setBusyId(o.id);
                           try {
                             await verifyShopPickupOtpTx(o.id, otpInputs[o.id] || '');
-                            Alert.alert('Handover Confirmed', 'Rider pickup verified!');
+                            Alert.alert('Pickup Verified', 'Rider pickup verified!');
                           } catch (err: any) {
                             Alert.alert('OTP Error', err?.message || 'Verification failed.');
                           } finally {
@@ -391,7 +359,7 @@ export default function App() {
                           }
                         }}
                       >
-                        <Text style={styles.otpBtnText}>Verify Handover</Text>
+                        <Text style={styles.otpBtnText}>Verify Pickup OTP</Text>
                       </TouchableOpacity>
                     </View>
                   )}
